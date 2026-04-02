@@ -1,0 +1,160 @@
+---
+title: "Configuration Reference"
+description: "Complete reference for GreptimeDB configuration options across all deployment modes."
+---
+
+GreptimeDB components are configured via TOML files. Each component has its own configuration file:
+
+- **Standalone**: `standalone.toml`
+- **Frontend**: `frontend.toml`
+- **Datanode**: `datanode.toml`
+- **Metasrv**: `metasrv.toml`
+- **Flownode**: `flownode.toml`
+
+Pass the file with `--config-file <path>` on startup. Configuration values can also be overridden using the `GREPTIME_` environment variable prefix (see below).
+
+## Environment variables
+
+All configuration keys can be overridden with environment variables by replacing `.` with `__` and prefixing with `GREPTIME_`:
+
+```bash
+# Override http.addr
+export GREPTIME_HTTP_ADDR="0.0.0.0:4000"
+
+# Override storage.type
+export GREPTIME_STORAGE_TYPE="S3"
+```
+
+## Protocol servers
+
+### HTTP options
+
+| Key | Default | Description |
+|---|---|---|
+| `http.addr` | `127.0.0.1:4000` | Bind address |
+| `http.timeout` | `0s` | Request timeout (0 = disabled) |
+| `http.body_limit` | `64MB` | Max request body size |
+| `http.enable_cors` | `true` | Enable CORS |
+| `http.cors_allowed_origins` | `[]` | Explicit CORS origin allowlist |
+| `http.prom_validation_mode` | `strict` | Remote write UTF-8 validation: `strict`, `lossy`, `unchecked` |
+
+### gRPC options
+
+| Key | Default | Description |
+|---|---|---|
+| `grpc.bind_addr` | `127.0.0.1:4001` | gRPC bind address |
+| `grpc.runtime_size` | `8` | Worker thread count |
+| `grpc.flight_compression` | `none` | Arrow IPC compression: `none`, `transport`, `arrow_ipc`, `all` |
+| `grpc.max_connection_age` | — | Max gRPC connection age (e.g., `10m`) |
+| `grpc.tls.mode` | `disable` | TLS mode: `disable`, `prefer`, `require`, `verify-ca`, `verify-full` |
+| `grpc.tls.cert_path` | `""` | Certificate file path |
+| `grpc.tls.key_path` | `""` | Private key file path |
+| `grpc.tls.watch` | `false` | Auto-reload certificate on change |
+
+### MySQL options
+
+| Key | Default | Description |
+|---|---|---|
+| `mysql.enable` | `true` | Enable MySQL protocol server |
+| `mysql.addr` | `127.0.0.1:4002` | MySQL bind address |
+| `mysql.runtime_size` | `2` | Worker thread count |
+| `mysql.keep_alive` | `0s` | Server-side keep-alive (0 = disabled) |
+| `mysql.prepared_stmt_cache_size` | `10000` | Prepared statement cache size |
+
+### PostgreSQL options
+
+| Key | Default | Description |
+|---|---|---|
+| `postgres.enable` | `true` | Enable PostgreSQL protocol server |
+| `postgres.addr` | `127.0.0.1:4003` | PostgreSQL bind address |
+| `postgres.runtime_size` | `2` | Worker thread count |
+| `postgres.keep_alive` | `0s` | Server-side keep-alive (0 = disabled) |
+
+## Protocol ingestion
+
+| Key | Default | Description |
+|---|---|---|
+| `opentsdb.enable` | `true` | Enable OpenTSDB HTTP API |
+| `influxdb.enable` | `true` | Enable InfluxDB line protocol |
+| `jaeger.enable` | `true` | Enable Jaeger HTTP API |
+| `prom_store.enable` | `true` | Enable Prometheus remote write/read |
+| `prom_store.with_metric_engine` | `true` | Store Prometheus data in the metric engine |
+
+## Storage engine (Mito)
+
+| Key | Default | Description |
+|---|---|---|
+| `region_engine.mito.num_workers` | CPU cores / 2 | Region worker thread count |
+| `region_engine.mito.global_write_buffer_size` | 1/8 of RAM (max 1 GB) | Write buffer across all regions |
+| `region_engine.mito.global_write_buffer_reject_size` | 2× `global_write_buffer_size` | Reject writes above this threshold |
+| `region_engine.mito.auto_flush_interval` | `1h` | Interval to auto-flush regions |
+| `region_engine.mito.enable_write_cache` | `false` | Enable local disk write cache |
+| `region_engine.mito.write_cache_size` | `5GiB` | Write cache capacity |
+| `region_engine.mito.write_cache_ttl` | `8h` | Write cache TTL |
+| `region_engine.mito.max_background_flushes` | CPU / 2 | Max concurrent flush jobs |
+| `region_engine.mito.max_background_compactions` | CPU / 4 | Max concurrent compaction jobs |
+| `region_engine.mito.sst_write_buffer_size` | `8MB` | Buffer size for SST writes |
+| `region_engine.mito.scan_memory_limit` | `50%` | Memory limit for table scans |
+| `region_engine.mito.scan_memory_on_exhausted` | `fail` | Scan memory exhaustion policy: `fail`, `wait`, `wait(duration)` |
+
+### Index options
+
+| Key | Default | Description |
+|---|---|---|
+| `region_engine.mito.inverted_index.create_on_flush` | `auto` | Create inverted index on flush: `auto`, `disable` |
+| `region_engine.mito.inverted_index.create_on_compaction` | `auto` | Create inverted index on compaction |
+| `region_engine.mito.fulltext_index.create_on_flush` | `auto` | Create fulltext index on flush |
+| `region_engine.mito.fulltext_index.create_on_compaction` | `auto` | Create fulltext index on compaction |
+| `region_engine.mito.bloom_filter_index.create_on_flush` | `auto` | Create bloom filter on flush |
+
+## Query engine
+
+| Key | Default | Description |
+|---|---|---|
+| `query.parallelism` | 0 (= CPU cores) | Query execution parallelism |
+| `query.memory_pool_size` | `50%` | Memory for aggregation/sort/join operators |
+| `max_concurrent_queries` | 0 (unlimited) | Max concurrent queries |
+
+## WAL
+
+| Key | Default | Description |
+|---|---|---|
+| `wal.provider` | `raft_engine` | WAL backend: `raft_engine` or `kafka` |
+| `wal.dir` | `./greptimedb_data/wal` | WAL directory (raft_engine only) |
+| `wal.file_size` | `128MB` | WAL segment file size |
+| `wal.purge_threshold` | `1GB` | Trigger purge above this size |
+| `wal.sync_write` | `false` | Synchronous WAL writes |
+| `wal.broker_endpoints` | `["127.0.0.1:9092"]` | Kafka brokers (kafka only) |
+| `wal.num_topics` | `64` | Number of Kafka topics (kafka only) |
+| `wal.replication_factor` | `1` | Kafka topic replication factor |
+
+## Logging
+
+| Key | Default | Description |
+|---|---|---|
+| `logging.dir` | `./greptimedb_data/logs` | Log file directory |
+| `logging.level` | `info` | Log level: `info`, `debug`, `warn`, `error` |
+| `logging.append_stdout` | `true` | Also log to stdout |
+| `logging.log_format` | `text` | Log format: `text` or `json` |
+| `logging.max_log_files` | `720` | Maximum number of log files to retain |
+| `logging.enable_otlp_tracing` | `false` | Export traces via OTLP |
+| `logging.otlp_endpoint` | `http://localhost:4318/v1/traces` | OTLP trace export endpoint |
+
+## Slow query log
+
+```toml
+[slow_query]
+enable = false
+record_type = "system_table"   # system_table | log
+threshold = "10s"
+sample_ratio = 1.0
+```
+
+## Memory profiling
+
+```toml
+[memory]
+enable_heap_profiling = true
+```
+
+When enabled, heap profiling activates if the `MALLOC_CONF=prof:true,prof_active:false` environment variable is set (the official Docker image sets this).

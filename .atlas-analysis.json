@@ -1,0 +1,112 @@
+{
+  "projectType": "data-platform",
+  "projectName": "GreptimeDB",
+  "projectDescription": "An open-source observability database that unifies metrics, logs, and traces in a single columnar engine with SQL and PromQL query support.",
+  "theme": "aspen",
+  "primaryColor": "#4c3c6c",
+  "lightColor": "#8531ec",
+  "darkColor": "#caa2e9",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": ["index", "quickstart", "concepts"]
+          },
+          {
+            "group": "Ingest Data",
+            "pages": [
+              "ingest/sql",
+              "ingest/opentelemetry",
+              "ingest/prometheus",
+              "ingest/influxdb",
+              "ingest/loki"
+            ]
+          },
+          {
+            "group": "Query Data",
+            "pages": ["query/sql", "query/promql", "query/http-api"]
+          },
+          {
+            "group": "Pipelines",
+            "pages": ["pipelines/overview", "pipelines/processors"]
+          },
+          {
+            "group": "Deploy & Configure",
+            "pages": [
+              "deploy/standalone",
+              "deploy/distributed",
+              "deploy/storage",
+              "deploy/configuration"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Unified metrics, logs, and traces in a single columnar engine",
+    "Native OpenTelemetry (OTLP) collector endpoint",
+    "SQL and PromQL query support",
+    "Prometheus remote write/read compatible",
+    "InfluxDB line protocol support",
+    "Grafana Loki push API support",
+    "Elasticsearch bulk API support",
+    "Jaeger trace query API",
+    "Object storage backend (S3, GCS, Azure Blob, OSS)",
+    "Compute-storage separation for horizontal scalability",
+    "Log pipeline system with 18 built-in processors",
+    "Inverted, fulltext, skipping, and vector indexes",
+    "MySQL and PostgreSQL wire protocol support",
+    "Arrow Flight SQL gRPC endpoint"
+  ],
+  "publicApiSurface": [
+    "POST /v1/sql",
+    "POST /v1/otlp/v1/metrics",
+    "POST /v1/otlp/v1/logs",
+    "POST /v1/otlp/v1/traces",
+    "POST /v1/prometheus/write",
+    "POST /v1/prometheus/read",
+    "GET/POST /v1/prometheus/api/v1/query",
+    "GET/POST /v1/prometheus/api/v1/query_range",
+    "GET/POST /v1/prometheus/api/v1/series",
+    "GET/POST /v1/prometheus/api/v1/labels",
+    "GET /v1/prometheus/api/v1/label/{name}/values",
+    "GET /v1/prometheus/api/v1/format_query",
+    "GET /v1/prometheus/api/v1/parse_query",
+    "GET /v1/prometheus/api/v1/buildinfo",
+    "POST /v1/influxdb/write",
+    "POST /v1/influxdb/api/v2/write",
+    "GET /v1/influxdb/ping",
+    "GET /v1/influxdb/health",
+    "POST /v1/opentsdb/api/put",
+    "POST /v1/loki/api/v1/push",
+    "POST /v1/elasticsearch/_bulk",
+    "POST /v1/logs",
+    "POST /v1/pipelines",
+    "GET /v1/pipelines/{name}",
+    "DELETE /v1/pipelines/{name}",
+    "GET /v1/jaeger/api/traces/{traceID}",
+    "GET /v1/jaeger/api/traces",
+    "GET /v1/jaeger/api/services",
+    "GET /v1/jaeger/api/services/{service}/operations",
+    "GET /v1/jaeger/api/dependencies",
+    "GET /v1/health",
+    "GET /v1/config",
+    "GET /metrics",
+    "MySQL wire protocol (port 4002)",
+    "PostgreSQL wire protocol (port 4003)",
+    "Arrow Flight SQL gRPC (port 4001)",
+    "CREATE TABLE with TIME INDEX",
+    "INSERT INTO",
+    "SELECT with PromQL via TQL",
+    "COPY FROM / COPY TO",
+    "ALTER TABLE",
+    "SHOW DATABASES / TABLES / CREATE TABLE / COLUMNS",
+    "DESCRIBE TABLE",
+    "EXPLAIN / EXPLAIN ANALYZE",
+    "MATCHES() fulltext search function"
+  ]
+}

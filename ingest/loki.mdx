@@ -1,0 +1,96 @@
+---
+title: "Ingest Logs via Loki / Elasticsearch"
+description: "Push logs to GreptimeDB using the Grafana Loki push API or the Elasticsearch bulk API."
+---
+
+GreptimeDB implements compatible endpoints for Grafana Loki log push and Elasticsearch bulk ingestion. This lets you point existing log shippers (Promtail, Fluentd, Logstash, Vector) at GreptimeDB without changing your agents.
+
+## Loki push endpoint
+
+```
+POST /v1/loki/api/v1/push
+```
+
+Accepts Loki `PushRequest` encoded as protobuf (`application/x-protobuf`) or JSON (`application/json`).
+
+### Request headers
+
+| Header | Description |
+|---|---|
+| `Content-Type` | `application/x-protobuf` or `application/json` |
+| `x-greptime-db-name` | Target database (default: `public`) |
+| `x-greptime-log-table-name` | Target table name (default: `loki_logs`) |
+| `x-greptime-pipeline-name` | Pipeline to apply to each log entry |
+| `x-greptime-pipeline-version` | Pipeline version (or `latest`) |
+
+### Example with curl
+
+```bash
+curl -X POST "http://localhost:4000/v1/loki/api/v1/push" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "streams": [
+      {
+        "stream": {"service": "web", "level": "info"},
+        "values": [
+          ["1700000000000000000", "user logged in"]
+        ]
+      }
+    ]
+  }'
+```
+
+### Promtail configuration
+
+Point Promtail at GreptimeDB:
+
+```yaml
+clients:
+  - url: http://localhost:4000/v1/loki/api/v1/push
+    external_labels:
+      cluster: prod
+```
+
+## Elasticsearch bulk endpoint
+
+```
+POST /v1/elasticsearch/_bulk
+POST /v1/elasticsearch/{index}/_bulk
+```
+
+Accepts the Elasticsearch `_bulk` API format with `index` actions. NDJSON content type is expected (`application/x-ndjson` or `application/json`).
+
+### Example
+
+```bash
+curl -X POST "http://localhost:4000/v1/elasticsearch/_bulk" \
+  -H "Content-Type: application/x-ndjson" \
+  --data-binary '{"index": {"_index": "app_logs"}}
+{"timestamp": "2024-01-01T00:00:00Z", "message": "server started", "level": "info"}
+'
+```
+
+The `_index` field in the action metadata maps to the GreptimeDB table name.
+
+### Logstash configuration
+
+```
+output {
+  elasticsearch {
+    hosts => ["http://localhost:4000/v1/elasticsearch"]
+    index => "my_logs"
+  }
+}
+```
+
+## Log schema
+
+Logs ingested via Loki push are stored with the following default schema:
+
+| Column | Type | Description |
+|---|---|---|
+| `greptime_timestamp` | `TIMESTAMP` | Log entry timestamp (TIME INDEX) |
+| `message` | `STRING` | Log body / message |
+| Label keys from stream | `STRING` | Each Loki label becomes a tag column |
+
+<Tip>Use [Pipelines](/pipelines/overview) to parse and transform unstructured log messages into structured columns before storage.</Tip>

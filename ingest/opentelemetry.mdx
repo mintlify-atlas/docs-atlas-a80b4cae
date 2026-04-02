@@ -1,0 +1,124 @@
+---
+title: "Ingest via OpenTelemetry"
+description: "Send metrics, logs, and traces to GreptimeDB using the OpenTelemetry Protocol (OTLP)."
+---
+
+GreptimeDB implements a native OpenTelemetry collector endpoint. You can point any OTLP-compatible SDK, agent, or collector directly at GreptimeDB without an intermediate pipeline.
+
+## Endpoints
+
+| Signal | HTTP endpoint | gRPC service |
+|---|---|---|
+| Metrics | `POST /v1/otlp/v1/metrics` | `opentelemetry.proto.collector.metrics.v1.MetricsService` |
+| Logs | `POST /v1/otlp/v1/logs` | `opentelemetry.proto.collector.logs.v1.LogsService` |
+| Traces | `POST /v1/otlp/v1/traces` | `opentelemetry.proto.collector.trace.v1.TraceService` |
+
+Default base URL: `http://localhost:4000`
+
+gRPC endpoint: `localhost:4001`
+
+## HTTP headers
+
+| Header | Description |
+|---|---|
+| `Content-Type: application/x-protobuf` | Required for protobuf-encoded payloads |
+| `Content-Type: application/json` | For JSON-encoded OTLP payloads |
+| `x-greptime-db-name` | Target schema/database (default: `public`) |
+| `x-greptime-log-table-name` | Target table for logs (default: `opentelemetry_logs`) |
+| `x-greptime-trace-table-name` | Target table for traces (default: `opentelemetry_traces`) |
+| `x-greptime-pipeline-name` | Pipeline to apply to log data |
+| `x-greptime-pipeline-version` | Version of the pipeline |
+
+## Configure the OpenTelemetry Collector
+
+Add a GreptimeDB exporter to your `otel-collector-config.yaml`:
+
+```yaml
+exporters:
+  otlphttp/greptimedb:
+    endpoint: http://localhost:4000/v1/otlp
+    tls:
+      insecure: true
+
+service:
+  pipelines:
+    metrics:
+      exporters: [otlphttp/greptimedb]
+    logs:
+      exporters: [otlphttp/greptimedb]
+    traces:
+      exporters: [otlphttp/greptimedb]
+```
+
+## Configure an OTLP SDK
+
+<Tabs>
+  <Tab title="Python">
+    ```python
+    from opentelemetry import metrics
+    from opentelemetry.sdk.metrics import MeterProvider
+    from opentelemetry.exporter.otlp.proto.http.metric_exporter import OTLPMetricExporter
+
+    exporter = OTLPMetricExporter(
+        endpoint="http://localhost:4000/v1/otlp/v1/metrics"
+    )
+    provider = MeterProvider()
+    metrics.set_meter_provider(provider)
+    ```
+  </Tab>
+  <Tab title="Go">
+    ```go
+    import (
+        "go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp"
+    )
+
+    exporter, err := otlpmetrichttp.New(ctx,
+        otlpmetrichttp.WithEndpoint("localhost:4000"),
+        otlpmetrichttp.WithURLPath("/v1/otlp/v1/metrics"),
+        otlpmetrichttp.WithInsecure(),
+    )
+    ```
+  </Tab>
+  <Tab title="Java">
+    ```java
+    OtlpHttpMetricExporter exporter = OtlpHttpMetricExporter.builder()
+        .setEndpoint("http://localhost:4000/v1/otlp/v1/metrics")
+        .build();
+    ```
+  </Tab>
+</Tabs>
+
+## How metrics are stored
+
+OTLP metrics are mapped to GreptimeDB tables automatically:
+
+- Each metric name becomes a table (e.g., `system.cpu.usage` → `system_cpu_usage`)
+- Resource attributes and scope attributes are stored as tag columns
+- Data point attributes are also stored as tag columns
+- The measured value is stored as a field column
+- The timestamp from the data point is used as the `TIME INDEX`
+
+## How logs are stored
+
+OTLP logs are written to the table specified by `x-greptime-log-table-name` (default: `opentelemetry_logs`). The schema includes:
+
+| Column | Type | Description |
+|---|---|---|
+| `timestamp` | `TIMESTAMP` | Log record timestamp |
+| `trace_id` | `STRING` | Associated trace ID |
+| `span_id` | `STRING` | Associated span ID |
+| `severity_text` | `STRING` | Severity level (INFO, WARN, ERROR, …) |
+| `severity_number` | `INT32` | Numeric severity |
+| `body` | `STRING` | Log body |
+| `resource_attributes` | `JSON` | Resource attributes |
+| `log_attributes` | `JSON` | Log record attributes |
+
+## How traces are stored
+
+OTLP traces are written to the table specified by `x-greptime-trace-table-name` (default: `opentelemetry_traces`). Each span becomes a row with columns for trace ID, span ID, parent span ID, operation name, service name, start/end time, span kind, status, and attributes.
+
+## OTel Arrow protocol
+
+GreptimeDB also supports the OTel Arrow protocol (`/v1/otlp/v1/metrics` with `application/x-arrow-ipc` content type) for higher-throughput metrics ingestion.
+
+<Tip>Use the OTel Arrow protocol when ingesting very high volumes of metrics to reduce serialization overhead and network bandwidth.</Tip>

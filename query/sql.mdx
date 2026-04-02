@@ -1,0 +1,183 @@
+---
+title: "Query with SQL"
+description: "Run analytical and time-series SQL queries against GreptimeDB."
+---
+
+GreptimeDB supports a rich SQL dialect built on Apache DataFusion. You can run SQL via the HTTP API, MySQL protocol, or PostgreSQL protocol.
+
+## HTTP API
+
+```
+POST /v1/sql
+```
+
+```bash
+curl -X POST "http://localhost:4000/v1/sql" \
+  -H "Content-Type: application/x-www-form-urlencoded" \
+  -d "db=public&sql=SELECT host, avg(cpu_util) FROM system_metrics WHERE ts > NOW() - INTERVAL '1 hour' GROUP BY host ORDER BY 2 DESC LIMIT 10"
+```
+
+## Basic queries
+
+### SELECT
+
+```sql
+SELECT host, cpu_util, ts
+FROM system_metrics
+WHERE ts BETWEEN '2024-01-01' AND '2024-01-02'
+  AND host = 'web-01'
+ORDER BY ts DESC
+LIMIT 100;
+```
+
+### Aggregation
+
+```sql
+SELECT
+    host,
+    date_trunc('1 minute', ts) AS minute,
+    avg(cpu_util)              AS avg_cpu,
+    max(cpu_util)              AS max_cpu,
+    min(cpu_util)              AS min_cpu
+FROM system_metrics
+WHERE ts > NOW() - INTERVAL '6 hours'
+GROUP BY host, minute
+ORDER BY minute;
+```
+
+### Time functions
+
+| Function | Description |
+|---|---|
+| `NOW()` | Current timestamp |
+| `date_trunc(interval, ts)` | Truncate timestamp to interval |
+| `date_bin(stride, ts, origin)` | Bin timestamps into fixed-width buckets |
+| `to_unixtime(ts)` | Convert timestamp to Unix seconds |
+| `from_unixtime(seconds)` | Convert Unix seconds to timestamp |
+| `date_add(ts, interval)` | Add an interval to a timestamp |
+| `date_sub(ts, interval)` | Subtract an interval from a timestamp |
+| `date_diff(unit, ts1, ts2)` | Difference between timestamps in given unit |
+
+### JOINs across signal types
+
+Because all signals are in the same database, you can JOIN across metrics, logs, and traces:
+
+```sql
+SELECT
+    m.host,
+    m.cpu_util,
+    l.message
+FROM system_metrics m
+JOIN app_logs l
+  ON m.host = l.host
+  AND l.ts BETWEEN m.ts - INTERVAL '10 seconds' AND m.ts + INTERVAL '10 seconds'
+WHERE m.cpu_util > 0.9
+  AND m.ts > NOW() - INTERVAL '1 hour';
+```
+
+## TQL — PromQL inside SQL
+
+GreptimeDB supports inline PromQL inside SQL using the `TQL` extension:
+
+```sql
+TQL EVAL (1700000000, 1700003600, '60s')
+    avg by (host) (rate(cpu_seconds_total[5m]))
+```
+
+Syntax: `TQL EVAL (<start_unix>, <end_unix>, '<step>') <promql_expr>`
+
+## SHOW statements
+
+```sql
+SHOW DATABASES;
+SHOW TABLES;
+SHOW FULL TABLES;
+SHOW CREATE TABLE system_metrics;
+SHOW COLUMNS FROM system_metrics;
+```
+
+## DESCRIBE
+
+```sql
+DESCRIBE TABLE system_metrics;
+```
+
+Returns column name, data type, semantic type (tag/field/timestamp), and nullable.
+
+## EXPLAIN
+
+```sql
+EXPLAIN SELECT host, avg(cpu_util) FROM system_metrics GROUP BY host;
+EXPLAIN ANALYZE SELECT host, avg(cpu_util) FROM system_metrics GROUP BY host;
+```
+
+## Full-text search
+
+If a column has a `FULLTEXT INDEX`, use the `MATCHES` function:
+
+```sql
+SELECT ts, message
+FROM app_logs
+WHERE MATCHES(message, 'error connection timeout')
+ORDER BY ts DESC
+LIMIT 20;
+```
+
+## Response formats
+
+Pass `format=<value>` in the request to control the response format:
+
+| Format | Description |
+|---|---|
+| `greptimedb_v1` (default) | JSON with schema and row arrays |
+| `influxdb_v1` | InfluxDB v1 JSON format |
+| `csv` | Comma-separated values |
+| `csvwithnames` | CSV with header row |
+| `csvwithnamesandtypes` | CSV with header and type rows |
+| `arrow` | Apache Arrow IPC binary |
+| `json` | JSON array of objects |
+| `table` | Human-readable table |
+| `null` | Discard output (useful for benchmarking) |
+
+## Wire protocol clients
+
+Connect with any MySQL or PostgreSQL client driver:
+
+<Tabs>
+  <Tab title="MySQL">
+    ```python
+    import mysql.connector
+
+    conn = mysql.connector.connect(
+        host="127.0.0.1",
+        port=4002,
+        user="greptime",
+        database="public"
+    )
+    cursor = conn.cursor()
+    cursor.execute("SELECT host, avg(cpu_util) FROM system_metrics GROUP BY host")
+    ```
+  </Tab>
+  <Tab title="PostgreSQL">
+    ```python
+    import psycopg2
+
+    conn = psycopg2.connect(
+        host="127.0.0.1",
+        port=4003,
+        user="greptime",
+        dbname="public"
+    )
+    cursor = conn.cursor()
+    cursor.execute("SELECT host, avg(cpu_util) FROM system_metrics GROUP BY host")
+    ```
+  </Tab>
+  <Tab title="Arrow Flight SQL">
+    ```python
+    from pyarrow import flight
+
+    client = flight.connect("grpc://localhost:4001")
+    # Use the Flight SQL protocol for high-throughput queries
+    ```
+  </Tab>
+</Tabs>

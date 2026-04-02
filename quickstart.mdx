@@ -1,80 +1,128 @@
 ---
 title: "Quickstart"
-description: "Start building awesome documentation in minutes"
+description: "Get GreptimeDB running locally in under five minutes."
 ---
 
-## Get started in three steps
+## Prerequisites
 
-Get your documentation site running locally and make your first customization.
+- [Docker](https://docs.docker.com/get-docker/) installed and running
+- Ports `4000`, `4001`, `4002`, and `4003` available on your machine
 
-### Step 1: Set up your local environment
+## Start GreptimeDB
 
-<AccordionGroup>
-  <Accordion icon="copy" title="Clone your docs locally">
-    During the onboarding process, you created a GitHub repository with your docs content if you didn't already have one. You can find a link to this repository in your [dashboard](https://dashboard.mintlify.com).
-    
-    To clone the repository locally so that you can make and preview changes to your docs, follow the [Cloning a repository](https://docs.github.com/en/repositories/creating-and-managing-repositories/cloning-a-repository) guide in the GitHub docs.
-  </Accordion>
-  <Accordion icon="rectangle-terminal" title="Start the preview server">
-    1. Install the Mintlify CLI: `npm i -g mint`
-    2. Navigate to your docs directory and run: `mint dev`
-    3. Open `http://localhost:3000` to see your docs live!
-    
-    <Tip>Your preview updates automatically as you edit files.</Tip>
-  </Accordion>
-</AccordionGroup>
+Pull the latest image and start GreptimeDB in standalone mode:
 
-### Step 2: Deploy your changes
+```bash
+docker pull greptime/greptimedb
+```
 
-<AccordionGroup>
-  <Accordion icon="github" title="Install our GitHub app">
-    Install the Mintlify GitHub app from your [dashboard](https://dashboard.mintlify.com/settings/organization/github-app).
-    
-    Our GitHub app automatically deploys your changes to your docs site, so you don't need to manage deployments yourself.
-</Accordion>
-<Accordion icon="palette" title="Update your site name and colors">
-    For a first change, let's update the name and colors of your docs site.
+```bash
+docker run -p 127.0.0.1:4000-4003:4000-4003 \
+  -v "$(pwd)/greptimedb_data:/greptimedb_data" \
+  --name greptime --rm \
+  greptime/greptimedb:latest standalone start \
+  --http-addr 0.0.0.0:4000 \
+  --rpc-bind-addr 0.0.0.0:4001 \
+  --mysql-addr 0.0.0.0:4002 \
+  --postgres-addr 0.0.0.0:4003
+```
 
-    1. Open `docs.json` in your editor.
-    2. Change the `"name"` field to your project name.
-    3. Update the `"colors"` to match your brand.
-    4. Save and see your changes instantly at `http://localhost:3000`.
+GreptimeDB is ready when you see a log line confirming the HTTP server is listening on port 4000.
 
-    <Tip>Try changing the primary color to see an immediate difference!</Tip>
-  </Accordion>
-</AccordionGroup>
+<Check>Open the dashboard at [http://localhost:4000/dashboard](http://localhost:4000/dashboard) to verify it is running.</Check>
 
-### Step 3: Go live
+## Default ports
 
-<Accordion icon="rocket" title="Publish your docs">
-  1. Commit and push your changes.
-  2. Your docs will update and be live in moments!
-</Accordion>
+| Port | Protocol | Description |
+|---|---|---|
+| 4000 | HTTP | REST API and web dashboard |
+| 4001 | gRPC | Arrow Flight SQL / gRPC endpoint |
+| 4002 | MySQL | MySQL wire protocol |
+| 4003 | PostgreSQL | PostgreSQL wire protocol |
+
+## Write your first data
+
+Use the HTTP SQL endpoint to create a table and insert a row:
+
+```bash
+# Create a table
+curl -X POST "http://localhost:4000/v1/sql" \
+  -H "Content-Type: application/x-www-form-urlencoded" \
+  -d "sql=CREATE TABLE system_metrics (
+    host STRING,
+    cpu_util DOUBLE,
+    mem_util DOUBLE,
+    ts TIMESTAMP DEFAULT current_timestamp(),
+    TIME INDEX(ts),
+    PRIMARY KEY(host)
+  );"
+```
+
+```bash
+# Insert a row
+curl -X POST "http://localhost:4000/v1/sql" \
+  -H "Content-Type: application/x-www-form-urlencoded" \
+  -d "sql=INSERT INTO system_metrics (host, cpu_util, mem_util) VALUES ('web-01', 0.42, 0.73);"
+```
+
+## Query your data
+
+```bash
+curl -X POST "http://localhost:4000/v1/sql" \
+  -H "Content-Type: application/x-www-form-urlencoded" \
+  -d "sql=SELECT * FROM system_metrics;"
+```
+
+Example response:
+
+```json
+{
+  "output": [
+    {
+      "records": {
+        "schema": {
+          "column_schemas": [
+            {"name": "host", "data_type": "String"},
+            {"name": "cpu_util", "data_type": "Float64"},
+            {"name": "mem_util", "data_type": "Float64"},
+            {"name": "ts", "data_type": "TimestampMillisecond"}
+          ]
+        },
+        "rows": [["web-01", 0.42, 0.73, 1700000000000]]
+      }
+    }
+  ],
+  "execution_time_ms": 4
+}
+```
+
+## Connect with a MySQL client
+
+Since MySQL wire protocol is enabled, you can use any MySQL-compatible client:
+
+```bash
+mysql -h 127.0.0.1 -P 4002 -u greptime
+```
+
+```sql
+SHOW DATABASES;
+USE public;
+SELECT * FROM system_metrics;
+```
 
 ## Next steps
 
-Now that you have your docs running, explore these key features:
-
 <CardGroup cols={2}>
-
-<Card title="Write Content" icon="pen-to-square" href="/essentials/markdown">
-  Learn MDX syntax and start writing your documentation.
-</Card>
-
-<Card title="Customize style" icon="palette" href="/essentials/settings">
-  Make your docs match your brand perfectly.
-</Card>
-
-<Card title="Add code examples" icon="square-code" href="/essentials/code">
-  Include syntax-highlighted code blocks.
-</Card>
-
-<Card title="API documentation" icon="code" href="/api-reference/introduction">
-  Auto-generate API docs from OpenAPI specs.
-</Card>
-
+  <Card title="Core Concepts" icon="book" href="/concepts">
+    Learn about time index, primary keys, and the wide-event model.
+  </Card>
+  <Card title="Ingest via OpenTelemetry" icon="satellite-dish" href="/ingest/opentelemetry">
+    Send metrics, logs, and traces from your application via OTLP.
+  </Card>
+  <Card title="Query with PromQL" icon="chart-line" href="/query/promql">
+    Run Prometheus-compatible queries on your metrics.
+  </Card>
+  <Card title="Deploy in Production" icon="server" href="/deploy/standalone">
+    Configure storage, TLS, authentication, and more.
+  </Card>
 </CardGroup>
-
-<Note>
-  **Need help?** See our [full documentation](https://mintlify.com/docs) or join our [community](https://mintlify.com/community).
-</Note>

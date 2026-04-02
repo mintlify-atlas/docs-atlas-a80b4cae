@@ -1,0 +1,163 @@
+---
+title: "Distributed Deployment"
+description: "Deploy GreptimeDB as a distributed cluster with separate Frontend, Datanode, and Metasrv components."
+---
+
+Distributed mode separates GreptimeDB into independent, horizontally scalable components. This mode is recommended for production workloads that require high availability, region failover, and large-scale data.
+
+## Architecture
+
+```
+Clients
+  │
+  ▼
+Frontend (port 4000/4001)    ← query routing, protocol handling
+  │
+  ├── Datanode 1             ← region storage and local query execution
+  ├── Datanode 2
+  └── Datanode N
+  │
+Metasrv                      ← metadata, DDL, region placement, heartbeats
+  │
+Flownode (optional)          ← continuous streaming computations
+```
+
+## Components
+
+### Metasrv
+
+The metadata server manages cluster topology, table metadata, and region placement. It relies on an external key-value store for persistence.
+
+**Supported backends:**
+
+| Backend | Config value | Description |
+|---|---|---|
+| etcd | `etcd_store` (default) | Distributed KV store — recommended for production |
+| Memory | `memory_store` | In-memory only — for testing |
+| PostgreSQL | `postgres_store` | Use a PostgreSQL database as metadata store |
+| MySQL | `mysql_store` | Use a MySQL database as metadata store |
+
+**Start metasrv:**
+
+```bash
+./greptime metasrv start \
+  --config-file /etc/greptime/metasrv.toml \
+  --store-addrs 127.0.0.1:2379
+```
+
+**Key configuration:**
+
+```toml
+data_home = "./greptimedb_data"
+store_addrs = ["127.0.0.1:2379"]
+backend = "etcd_store"
+selector = "round_robin"          # round_robin | lease_based | load_based
+enable_region_failover = false
+
+[grpc]
+bind_addr = "127.0.0.1:3002"
+```
+
+### Datanode
+
+Datanodes store table regions and execute local queries. Each datanode has a unique `node_id`.
+
+**Start a datanode:**
+
+```bash
+./greptime datanode start \
+  --config-file /etc/greptime/datanode.toml \
+  --node-id 1 \
+  --metasrv-addrs 127.0.0.1:3002
+```
+
+**Key configuration:**
+
+```toml
+node_id = 1
+require_lease_before_startup = false
+
+[grpc]
+bind_addr = "127.0.0.1:3001"
+server_addr = "127.0.0.1:3001"   # Advertised address for intra-cluster comms
+runtime_size = 8
+flight_compression = "arrow_ipc"
+
+[meta_client]
+metasrv_addrs = ["127.0.0.1:3002"]
+timeout = "3s"
+connect_timeout = "1s"
+```
+
+### Frontend
+
+The frontend accepts client connections over HTTP, gRPC, MySQL, and PostgreSQL protocols, and routes queries to the appropriate datanodes.
+
+**Start a frontend:**
+
+```bash
+./greptime frontend start \
+  --config-file /etc/greptime/frontend.toml \
+  --metasrv-addrs 127.0.0.1:3002
+```
+
+**Key configuration:**
+
+```toml
+[http]
+addr = "0.0.0.0:4000"
+
+[grpc]
+bind_addr = "0.0.0.0:4001"
+server_addr = "10.0.0.1:4001"    # Advertised address
+flight_compression = "arrow_ipc"
+
+[mysql]
+enable = true
+addr = "0.0.0.0:4002"
+
+[postgres]
+enable = true
+addr = "0.0.0.0:4003"
+
+[heartbeat]
+interval = "18s"
+retry_interval = "3s"
+```
+
+### Flownode (optional)
+
+The flownode runs continuous query and streaming aggregation jobs. It is optional and can be added to the cluster independently.
+
+```bash
+./greptime flownode start \
+  --config-file /etc/greptime/flownode.toml \
+  --metasrv-addrs 127.0.0.1:3002
+```
+
+## Region failover
+
+Region failover allows the cluster to automatically reassign regions from a failed datanode to a healthy one. It requires:
+
+- Remote WAL (Kafka)
+- Shared object storage (S3, GCS, Azure Blob, or OSS)
+
+Enable in metasrv configuration:
+
+```toml
+enable_region_failover = true
+```
+
+<Warning>Region failover is not supported with local WAL (`raft_engine`). You must use Kafka WAL for automatic failover.</Warning>
+
+## Kubernetes deployment
+
+The recommended way to deploy GreptimeDB on Kubernetes is with the [GreptimeDB Operator](https://github.com/GreptimeTeam/greptimedb-operator) and official [Helm charts](https://github.com/GreptimeTeam/helm-charts):
+
+```bash
+helm repo add greptime https://greptimeteam.github.io/helm-charts/
+helm repo update
+helm install greptimedb-operator greptime/greptimedb-operator -n greptimedb-operator-system --create-namespace
+```
+
+Then create a `GreptimeDBCluster` resource to provision a full distributed cluster.

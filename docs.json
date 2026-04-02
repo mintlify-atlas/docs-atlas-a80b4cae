@@ -1,122 +1,81 @@
 {
   "$schema": "https://mintlify.com/docs.json",
-  "theme": "mint",
-  "name": "Mint Starter Kit",
+  "theme": "aspen",
+  "name": "GreptimeDB",
   "colors": {
-    "primary": "#16A34A",
-    "light": "#07C983",
-    "dark": "#15803D"
+    "primary": "#4c3c6c",
+    "light": "#8531ec",
+    "dark": "#caa2e9"
   },
-  "favicon": "/favicon.svg",
+  "favicon": "https://media.brand.dev/658ec778-7003-477a-9af5-d3d7ec4704ba.jpg",
   "navigation": {
     "tabs": [
       {
-        "tab": "Guides",
+        "tab": "Documentation",
         "groups": [
           {
-            "group": "Getting started",
+            "group": "Get Started",
             "pages": [
               "index",
               "quickstart",
-              "development"
+              "concepts"
             ]
           },
           {
-            "group": "Customization",
+            "group": "Ingest Data",
             "pages": [
-              "essentials/settings",
-              "essentials/navigation"
+              "ingest/sql",
+              "ingest/opentelemetry",
+              "ingest/prometheus",
+              "ingest/influxdb",
+              "ingest/loki"
             ]
           },
           {
-            "group": "Writing content",
+            "group": "Query Data",
             "pages": [
-              "essentials/markdown",
-              "essentials/code",
-              "essentials/images",
-              "essentials/reusable-snippets"
+              "query/sql",
+              "query/promql",
+              "query/http-api"
             ]
           },
           {
-            "group": "AI tools",
+            "group": "Pipelines",
             "pages": [
-              "ai-tools/cursor",
-              "ai-tools/claude-code",
-              "ai-tools/windsurf"
-            ]
-          }
-        ]
-      },
-      {
-        "tab": "API reference",
-        "groups": [
-          {
-            "group": "API documentation",
-            "pages": [
-              "api-reference/introduction"
+              "pipelines/overview",
+              "pipelines/processors"
             ]
           },
           {
-            "group": "Endpoint examples",
+            "group": "Deploy & Configure",
             "pages": [
-              "api-reference/endpoint/get",
-              "api-reference/endpoint/create",
-              "api-reference/endpoint/delete",
-              "api-reference/endpoint/webhook"
+              "deploy/standalone",
+              "deploy/distributed",
+              "deploy/storage",
+              "deploy/configuration"
             ]
           }
         ]
       }
-    ],
-    "global": {
-      "anchors": [
-        {
-          "anchor": "Documentation",
-          "href": "https://mintlify.com/docs",
-          "icon": "book-open-cover"
-        },
-        {
-          "anchor": "Blog",
-          "href": "https://mintlify.com/blog",
-          "icon": "newspaper"
-        }
-      ]
-    }
-  },
-  "logo": {
-    "light": "/logo/light.svg",
-    "dark": "/logo/dark.svg"
+    ]
   },
   "navbar": {
     "links": [
       {
-        "label": "Support",
-        "href": "mailto:hi@mintlify.com"
+        "label": "GitHub",
+        "href": "https://github.com/GreptimeTeam/greptimedb"
       }
     ],
     "primary": {
-      "type": "button",
-      "label": "Dashboard",
-      "href": "https://dashboard.mintlify.com"
+      "type": "github",
+      "href": "https://github.com/GreptimeTeam/greptimedb"
     }
-  },
-  "contextual": {
-    "options": [
-     "copy",
-     "view",
-     "chatgpt",
-     "claude",
-     "perplexity",
-     "mcp",
-     "cursor",
-     "vscode"
-   ]
   },
   "footer": {
     "socials": {
-      "x": "https://x.com/mintlify",
-      "github": "https://github.com/mintlify",
-      "linkedin": "https://linkedin.com/company/mintlify"
+      "github": "https://github.com/GreptimeTeam/greptimedb",
+      "x": "https://x.com/greptime",
+      "linkedin": "https://www.linkedin.com/company/greptime/"
     }
   }
 }

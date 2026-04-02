@@ -1,0 +1,254 @@
+---
+title: "Pipeline Processors"
+description: "Reference for all built-in processors available in GreptimeDB pipelines."
+---
+
+Each processor in a pipeline takes one or more input fields and produces output fields. Processors are applied in order — the output of one processor is available as input to subsequent processors.
+
+## Common options
+
+Most processors share these options:
+
+| Option | Description |
+|---|---|
+| `field` | Input field name |
+| `fields` | List of input field names (when multiple fields are accepted) |
+| `target_field` | Output field name (defaults to `field` when not specified) |
+| `ignore_missing` | If `true`, skip the processor when the input field is missing instead of raising an error. Default: `false`. |
+
+## dissect
+
+Extracts fields from a string using a pattern with named capture groups.
+
+```yaml
+processors:
+  - dissect:
+      field: message
+      pattern: "%{method} %{path} %{status}"
+      ignore_missing: true
+```
+
+The pattern supports modifiers:
+
+| Modifier | Example | Description |
+|---|---|---|
+| Append | `%{+key}` | Append to an existing field |
+| Append with order | `%{+key/2}` | Append with explicit position |
+| Named skip | `%{?skip}` | Capture but discard the value |
+| Greedy | `%{key->}` | Consume remaining whitespace |
+
+## regex
+
+Extracts named capture groups from a string using a regular expression.
+
+```yaml
+processors:
+  - regex:
+      field: message
+      pattern: "(?P<ip>\\d+\\.\\d+\\.\\d+\\.\\d+) - (?P<user>\\S+)"
+```
+
+## date
+
+Parses a date/time string into a timestamp.
+
+```yaml
+processors:
+  - date:
+      field: timestamp_str
+      formats:
+        - "%Y-%m-%dT%H:%M:%S%.fZ"
+        - "%d/%b/%Y:%H:%M:%S %z"
+      timezone: "UTC"
+      target_field: ts
+```
+
+| Option | Description |
+|---|---|
+| `formats` | List of `strftime`-compatible format strings to try in order |
+| `timezone` | Timezone name (e.g., `UTC`, `America/New_York`) |
+
+## epoch
+
+Converts a numeric timestamp in a given unit to a GreptimeDB timestamp.
+
+```yaml
+processors:
+  - epoch:
+      field: unix_ts
+      resolution: millisecond
+      target_field: ts
+```
+
+`resolution` values: `second`, `millisecond`, `microsecond`, `nanosecond`
+
+## json\_parse
+
+Parses a JSON string field into a structured object.
+
+```yaml
+processors:
+  - json_parse:
+      field: attributes_json
+      target_field: attributes
+```
+
+## json\_path
+
+Extracts a value from a JSON field using a JSONPath expression.
+
+```yaml
+processors:
+  - json_path:
+      field: body
+      json_path: "$.user.id"
+      target_field: user_id
+```
+
+## csv
+
+Parses a CSV string into named fields.
+
+```yaml
+processors:
+  - csv:
+      field: row
+      target_fields:
+        - name: col1
+          type: string
+        - name: col2
+          type: int32
+      separator: ","
+      quote: '"'
+```
+
+## gsub
+
+Performs a regex find-and-replace on a string field.
+
+```yaml
+processors:
+  - gsub:
+      field: message
+      pattern: "\\d{4}-\\d{4}-\\d{4}-\\d{4}"
+      replacement: "****-****-****-****"
+```
+
+## join
+
+Joins multiple fields into a single string.
+
+```yaml
+processors:
+  - join:
+      fields:
+        - first_name
+        - last_name
+      separator: " "
+      target_field: full_name
+```
+
+## letter
+
+Changes the case of a string field.
+
+```yaml
+processors:
+  - letter:
+      field: level
+      method: uppercase  # or: lowercase, capitalize
+```
+
+## select
+
+Renames or selects specific fields, optionally dropping others.
+
+```yaml
+processors:
+  - select:
+      fields:
+        - from: old_name
+          to: new_name
+```
+
+## simple\_extract
+
+Extracts a substring using a start and end delimiter.
+
+```yaml
+processors:
+  - simple_extract:
+      field: message
+      start_delimiter: "["
+      end_delimiter: "]"
+      target_field: bracketed
+```
+
+## digest
+
+Computes a hash digest of a field value.
+
+```yaml
+processors:
+  - digest:
+      field: user_id
+      method: md5   # or: sha1, sha256, sha512
+      target_field: user_id_hash
+```
+
+## urlencoding
+
+URL-encodes or decodes a string field.
+
+```yaml
+processors:
+  - urlencoding:
+      field: raw_url
+      method: decode   # or: encode
+```
+
+## decolorize
+
+Removes ANSI color codes from a string field.
+
+```yaml
+processors:
+  - decolorize:
+      field: log_line
+```
+
+## filter
+
+Discards records that match (or do not match) a condition.
+
+```yaml
+processors:
+  - filter:
+      field: level
+      value: debug
+      # Drop records where level == "debug"
+```
+
+## vrl
+
+Runs an arbitrary [Vector Remap Language (VRL)](https://vector.dev/docs/reference/vrl/) expression for full transformation flexibility.
+
+```yaml
+processors:
+  - vrl:
+      source: |
+        .level = upcase(string!(.level))
+        .message = strip_whitespace(string!(.message))
+```
+
+<Note>The `vrl` processor requires GreptimeDB to be compiled with VRL support.</Note>
+
+## cmcd
+
+Parses [Common Media Client Data (CMCD)](https://cdn.cta.tech/cta/media/media/resources/standards/pdfs/cta-5004-final.pdf) header values from a string field.
+
+```yaml
+processors:
+  - cmcd:
+      field: cmcd_header
+```

@@ -1,0 +1,120 @@
+---
+title: "Query with PromQL"
+description: "Run Prometheus-compatible PromQL queries directly against GreptimeDB."
+---
+
+GreptimeDB supports PromQL (Prometheus Query Language) natively. You can run PromQL queries without a Prometheus server — GreptimeDB evaluates them directly against the stored data.
+
+## HTTP endpoints
+
+| Endpoint | Method | Description |
+|---|---|---|
+| `/v1/prometheus/api/v1/query` | GET / POST | Instant query at a single point in time |
+| `/v1/prometheus/api/v1/query_range` | GET / POST | Range query over a time window |
+| `/v1/prometheus/api/v1/series` | GET / POST | Find time series matching selectors |
+| `/v1/prometheus/api/v1/labels` | GET / POST | List all label names |
+| `/v1/prometheus/api/v1/label/{name}/values` | GET | List all values for a label |
+| `/v1/prometheus/api/v1/format_query` | GET | Format a PromQL expression |
+| `/v1/prometheus/api/v1/parse_query` | GET | Parse and return the AST of a PromQL expression |
+| `/v1/prometheus/api/v1/buildinfo` | GET | Return database build information |
+
+## Instant query
+
+```bash
+curl "http://localhost:4000/v1/prometheus/api/v1/query" \
+  --data-urlencode "query=rate(http_requests_total[5m])" \
+  --data-urlencode "time=1700000000"
+```
+
+### Parameters
+
+| Parameter | Description |
+|---|---|
+| `query` | PromQL expression |
+| `time` | Evaluation timestamp (Unix seconds or RFC 3339) |
+| `timeout` | Optional evaluation timeout |
+| `db` | Target database (default: `public`) |
+
+## Range query
+
+```bash
+curl "http://localhost:4000/v1/prometheus/api/v1/query_range" \
+  --data-urlencode "query=avg by (host) (cpu_util)" \
+  --data-urlencode "start=1700000000" \
+  --data-urlencode "end=1700003600" \
+  --data-urlencode "step=60"
+```
+
+### Parameters
+
+| Parameter | Description |
+|---|---|
+| `query` | PromQL expression |
+| `start` | Start of range (Unix seconds or RFC 3339) |
+| `end` | End of range (Unix seconds or RFC 3339) |
+| `step` | Query resolution step in seconds or duration string (e.g., `60`, `1m`) |
+| `timeout` | Optional evaluation timeout |
+| `db` | Target database (default: `public`) |
+
+## Response format
+
+PromQL responses follow the Prometheus HTTP API response format:
+
+```json
+{
+  "status": "success",
+  "data": {
+    "resultType": "matrix",
+    "result": [
+      {
+        "metric": {"host": "web-01"},
+        "values": [
+          [1700000000, "42.1"],
+          [1700000060, "43.5"]
+        ]
+      }
+    ]
+  }
+}
+```
+
+## PromQL support
+
+GreptimeDB supports the full PromQL expression language, including:
+
+- **Selectors** — metric name, label matchers (`=`, `!=`, `=~`, `!~`), and time range
+- **Aggregations** — `sum`, `avg`, `min`, `max`, `count`, `stddev`, `stdvar`, `topk`, `bottomk`, `quantile`, `count_values`, `group`
+- **Functions** — `rate()`, `irate()`, `increase()`, `delta()`, `deriv()`, `predict_linear()`, `histogram_quantile()`, `label_replace()`, `label_join()`, `vector()`, `scalar()`, and many more
+- **Binary operators** — arithmetic, comparison, and logical operators with `on`/`ignoring` and `group_left`/`group_right` modifiers
+- **Subqueries** — `expr[<range>:<step>]`
+
+### Default lookback
+
+The default lookback delta (staleness window) is `5m`. This matches Prometheus behavior.
+
+## Series and labels
+
+```bash
+# Find all series matching a selector
+curl "http://localhost:4000/v1/prometheus/api/v1/series" \
+  --data-urlencode 'match[]=system_metrics{host=~"web-.*"}' \
+  --data-urlencode "start=1700000000" \
+  --data-urlencode "end=1700003600"
+
+# List all label names
+curl "http://localhost:4000/v1/prometheus/api/v1/labels"
+
+# List values for the 'host' label
+curl "http://localhost:4000/v1/prometheus/api/v1/label/host/values"
+```
+
+## Grafana
+
+Configure a Prometheus data source in Grafana pointing at GreptimeDB:
+
+- **URL**: `http://localhost:4000/v1/prometheus`
+- All standard Grafana Prometheus features (dashboards, alerting, Explore) work without modification.
+
+## TQL in SQL
+
+PromQL can also be embedded inside SQL queries using the `TQL` keyword. See the [SQL query guide](/query/sql) for details.

@@ -1,0 +1,123 @@
+---
+title: "Core Concepts"
+description: "Understand GreptimeDB's data model, architecture, and key design principles."
+---
+
+## The wide-event data model
+
+Traditional observability stacks treat metrics, logs, and traces as three distinct data types stored in separate systems (Prometheus, Loki, Elasticsearch). GreptimeDB takes a different approach: all observability signals are stored as **timestamped wide events** in a single columnar engine.
+
+A wide event is simply a row in a table that has:
+
+- A **time index** column (required) — the primary dimension for all time-series data
+- **Tag columns** (string labels) — used as primary key for efficient filtering
+- **Field columns** (numeric or string values) — the measured data
+
+This model naturally accommodates metrics (numeric fields, tag labels), logs (string fields, structured attributes), and traces (span fields, service/operation tags) without requiring separate storage engines.
+
+## Tables and schemas
+
+GreptimeDB stores all data in tables. A table definition specifies:
+
+- **Column definitions** — name, data type, and semantic type
+- **Time index** (`TIME INDEX`) — exactly one timestamp column, required
+- **Primary key** — zero or more tag columns used to identify a time series
+
+```sql
+CREATE TABLE system_metrics (
+    host     STRING,          -- tag column (part of primary key)
+    region   STRING,          -- tag column
+    cpu_util DOUBLE,          -- field column
+    mem_util DOUBLE,          -- field column
+    ts       TIMESTAMP DEFAULT current_timestamp(),
+    TIME INDEX (ts),
+    PRIMARY KEY (host, region)
+);
+```
+
+<Note>The `TIME INDEX` declaration is mandatory when creating tables in GreptimeDB. Unlike ordinary relational databases, GreptimeDB optimizes storage and queries around the time dimension.</Note>
+
+## Supported data types
+
+GreptimeDB supports the standard SQL data types as well as types optimized for observability:
+
+| Category | Types |
+|---|---|
+| Integers | `INT8`, `INT16`, `INT32`, `INT64`, `UINT8`, `UINT16`, `UINT32`, `UINT64` |
+| Floats | `FLOAT32`, `FLOAT64` |
+| Text | `STRING` |
+| Time | `TIMESTAMP`, `DATE`, `TIME`, `INTERVAL` |
+| Boolean | `BOOLEAN` |
+| Binary | `BINARY` |
+| JSON | `JSON` |
+| Vector | `VECTOR(dim)` |
+
+## Indexes
+
+GreptimeDB supports four index types to accelerate different query patterns:
+
+- **Inverted index** — efficient for tag/label equality and range queries
+- **Fulltext index** — substring and keyword search on string columns
+- **Skipping index** — skips SST files that cannot contain matching values (bloom filter style)
+- **Vector index** — approximate nearest-neighbor search for embedding columns
+
+Indexes are declared in the column definition or with `CREATE INDEX`:
+
+```sql
+CREATE TABLE logs (
+    service  STRING,
+    message  STRING FULLTEXT INDEX,
+    level    STRING INVERTED INDEX,
+    ts       TIMESTAMP,
+    TIME INDEX (ts),
+    PRIMARY KEY (service)
+);
+```
+
+## Architecture
+
+GreptimeDB runs in two modes:
+
+### Standalone mode
+
+A single binary handles all roles — query processing, storage, and metadata. Suitable for development, testing, and small production deployments.
+
+```
+┌─────────────────────────────────┐
+│         GreptimeDB Standalone   │
+│  HTTP/gRPC/MySQL/PostgreSQL     │
+│  Query Engine (DataFusion)      │
+│  Mito Storage Engine            │
+│  Local / Object Storage         │
+└─────────────────────────────────┘
+```
+
+### Distributed mode
+
+Separate components scale independently:
+
+| Component | Role | Default Port |
+|---|---|---|
+| **Frontend** | Accepts client connections, routes queries | 4000, 4001 |
+| **Datanode** | Stores region data, executes local queries | — |
+| **Metasrv** | Metadata, DDL coordination, region placement | — |
+| **Flownode** | Continuous flow/streaming computations | — |
+
+## Storage engine
+
+GreptimeDB uses the **Mito engine** — a custom columnar storage engine that writes data in Apache Parquet format and stores it on object storage (S3, GCS, Azure Blob, OSS) or local disk. Key characteristics:
+
+- **Compute-storage separation** — stateless query nodes, durable object storage
+- **LSM-tree structure** — in-memory memtable flushes to SST files (Parquet)
+- **Compaction** — background merging of SST files for read efficiency
+- **Write-ahead log (WAL)** — local raft-engine or Apache Kafka for durability
+
+## Catalogs and schemas
+
+GreptimeDB supports a three-level namespace:
+
+```
+catalog  →  schema (database)  →  table
+```
+
+The default catalog is `greptime` and the default schema is `public`. When connecting over MySQL or PostgreSQL wire protocol, `USE my_db;` selects a schema within the current catalog.

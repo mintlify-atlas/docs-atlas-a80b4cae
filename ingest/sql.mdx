@@ -1,0 +1,165 @@
+---
+title: "Ingest via SQL"
+description: "Write data to GreptimeDB using standard SQL INSERT statements and the HTTP SQL API."
+---
+
+## HTTP SQL endpoint
+
+All SQL statements — DDL and DML — are executed through the HTTP endpoint:
+
+```
+POST /v1/sql
+```
+
+**Request parameters** (query string or form body):
+
+| Parameter | Type | Description |
+|---|---|---|
+| `sql` | string | The SQL statement to execute |
+| `db` | string | Database to use (format: `catalog.schema` or just `schema`). Defaults to `public`. |
+| `format` | string | Response format. One of `greptimedb_v1` (default), `influxdb_v1`, `csv`, `csvwithnames`, `csvwithnamesandtypes`, `arrow`, `json`, `table`, `null`. |
+| `limit` | integer | Maximum number of rows to return |
+| `epoch` | string | Timestamp precision for InfluxDB format: `ns`, `u`, `µ`, `ms`, `s` |
+
+### Authentication
+
+Pass credentials using HTTP Basic Auth or the `x-greptime-auth` header:
+
+```bash
+curl -X POST "http://localhost:4000/v1/sql" \
+  -u "username:password" \
+  -H "Content-Type: application/x-www-form-urlencoded" \
+  -d "sql=SELECT 1"
+```
+
+## Create a table
+
+GreptimeDB requires a `TIME INDEX` column in every table:
+
+```sql
+CREATE TABLE IF NOT EXISTS weather (
+    city        STRING,
+    temperature DOUBLE,
+    humidity    DOUBLE,
+    ts          TIMESTAMP DEFAULT current_timestamp(),
+    TIME INDEX (ts),
+    PRIMARY KEY (city)
+) ENGINE = mito;
+```
+
+### Column options
+
+| Option | Description |
+|---|---|
+| `TIME INDEX` | Designates the timestamp column. Exactly one required per table. |
+| `PRIMARY KEY (col, ...)` | Tag columns — used to identify individual time series. |
+| `DEFAULT <expr>` | Default value or expression for the column. |
+| `NOT NULL` | Column must not be null. |
+| `FULLTEXT INDEX` | Enable full-text search on a `STRING` column. |
+| `INVERTED INDEX` | Enable inverted index on the column. |
+| `SKIPPING INDEX` | Enable bloom-filter skipping index on the column. |
+
+### Supported engines
+
+| Engine | Description |
+|---|---|
+| `mito` | Default LSM columnar engine. Suitable for most workloads. |
+| `metric` | Optimized for high-cardinality Prometheus-style metrics. |
+| `file` | Read-only engine for querying external files. |
+
+## Insert data
+
+```sql
+INSERT INTO weather (city, temperature, humidity, ts)
+VALUES
+    ('New York', 22.5, 0.65, '2024-01-01 00:00:00'),
+    ('London',   15.0, 0.80, '2024-01-01 00:00:00'),
+    ('Tokyo',    8.3,  0.72, '2024-01-01 00:00:00');
+```
+
+You can also omit the timestamp when a `DEFAULT current_timestamp()` is set:
+
+```sql
+INSERT INTO weather (city, temperature, humidity)
+VALUES ('Paris', 18.0, 0.70);
+```
+
+## Alter a table
+
+Add a column to an existing table:
+
+```sql
+ALTER TABLE weather ADD COLUMN pressure DOUBLE;
+```
+
+Rename a column:
+
+```sql
+ALTER TABLE weather RENAME COLUMN humidity TO relative_humidity;
+```
+
+## COPY FROM — bulk load
+
+Load data from a CSV or Parquet file into a table:
+
+```sql
+COPY weather FROM '/data/weather.csv'
+WITH (FORMAT = 'csv', DELIMITER = ',');
+```
+
+Load from an S3 path:
+
+```sql
+COPY weather FROM 's3://my-bucket/data/weather.parquet'
+WITH (FORMAT = 'parquet')
+CONNECTION (
+    ACCESS_KEY_ID = 'my-key',
+    SECRET_ACCESS_KEY = 'my-secret',
+    REGION = 'us-east-1'
+);
+```
+
+## COPY TO — export
+
+Export a table or query result to a file:
+
+```sql
+COPY weather TO '/tmp/weather_export.parquet'
+WITH (FORMAT = 'parquet');
+```
+
+## Response format
+
+The default `greptimedb_v1` response is a JSON object:
+
+```json
+{
+  "output": [
+    {
+      "records": {
+        "schema": {
+          "column_schemas": [
+            {"name": "city",        "data_type": "String"},
+            {"name": "temperature", "data_type": "Float64"},
+            {"name": "ts",          "data_type": "TimestampMillisecond"}
+          ]
+        },
+        "rows": [
+          ["New York", 22.5, 1704067200000]
+        ],
+        "total_rows": 1
+      }
+    }
+  ],
+  "execution_time_ms": 12
+}
+```
+
+For `INSERT` and DDL statements the response contains `affected_rows`:
+
+```json
+{
+  "output": [{"affected_rows": 3}],
+  "execution_time_ms": 5
+}
+```

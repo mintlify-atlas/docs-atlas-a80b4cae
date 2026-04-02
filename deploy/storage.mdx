@@ -1,0 +1,129 @@
+---
+title: "Storage Configuration"
+description: "Configure GreptimeDB to use local disk or cloud object storage (S3, GCS, Azure Blob, OSS)."
+---
+
+GreptimeDB uses a pluggable storage backend. By default it stores data on the local filesystem, but for production use — especially in distributed mode — object storage is strongly recommended. Object storage enables compute-storage separation, lower cost, and greater durability.
+
+## Local file storage (default)
+
+```toml
+[storage]
+data_home = "./greptimedb_data"
+type = "File"
+```
+
+`data_home` sets the root directory for all data files (WAL, SST files, manifests).
+
+## Amazon S3
+
+```toml
+[storage]
+type = "S3"
+bucket = "my-greptimedb-bucket"
+root = "greptimedb/data"
+access_key_id = "AKIAIOSFODNN7EXAMPLE"
+secret_access_key = "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"
+endpoint = "https://s3.amazonaws.com"
+region = "us-east-1"
+enable_virtual_host_style = false
+```
+
+<Tip>Use IAM instance roles instead of embedding access keys. Set `access_key_id` and `secret_access_key` to empty strings and attach an IAM role with `s3:GetObject`, `s3:PutObject`, `s3:DeleteObject`, and `s3:ListBucket` permissions to the EC2 instance or EKS service account.</Tip>
+
+## Google Cloud Storage
+
+```toml
+[storage]
+type = "Gcs"
+bucket = "my-greptimedb-bucket"
+root = "greptimedb/data"
+scope = "https://www.googleapis.com/auth/devstorage.read_write"
+credential_path = "/etc/greptime/gcs-key.json"
+endpoint = "https://storage.googleapis.com"
+```
+
+Alternatively, use a base64-encoded service account JSON:
+
+```toml
+credential = "<base64-encoded-service-account-json>"
+```
+
+## Azure Blob Storage
+
+```toml
+[storage]
+type = "Azblob"
+container = "greptimedb"
+root = "data"
+account_name = "mystorageaccount"
+account_key = "my-account-key"
+endpoint = "https://mystorageaccount.blob.core.windows.net"
+sas_token = ""
+```
+
+## Alibaba Cloud OSS
+
+```toml
+[storage]
+type = "Oss"
+bucket = "my-greptimedb-bucket"
+root = "greptimedb/data"
+access_key_id = "my-access-key"
+access_key_secret = "my-secret"
+endpoint = "https://oss-cn-hangzhou.aliyuncs.com"
+```
+
+## HTTP client options for object storage
+
+```toml
+[storage.http_client]
+pool_max_idle_per_host = 1024
+connect_timeout = "30s"
+timeout = "30s"
+pool_idle_timeout = "90s"
+skip_ssl_validation = false
+```
+
+<Warning>Setting `skip_ssl_validation = true` disables TLS certificate verification. Only use this in development or trusted private networks.</Warning>
+
+## Multiple storage providers
+
+You can define additional named storage providers in addition to the primary storage backend. These are used for `COPY FROM`/`COPY TO` operations:
+
+```toml
+[[storage.providers]]
+name = "backup-s3"
+type = "S3"
+bucket = "greptimedb-backup"
+root = "data"
+access_key_id = "my-key"
+secret_access_key = "my-secret"
+endpoint = "https://s3.amazonaws.com"
+region = "us-west-2"
+```
+
+## Write cache
+
+For deployments using object storage, the write cache stores recently flushed SST files on local disk to reduce read latency:
+
+```toml
+[region_engine.mito]
+enable_write_cache = true
+write_cache_path = ""            # Defaults to {data_home}
+write_cache_size = "5GiB"
+write_cache_ttl = "8h"
+index_cache_percent = 20         # Percentage of write_cache_size reserved for index files
+```
+
+<Tip>Enable the write cache when using object storage. It significantly improves query performance for recently written data.</Tip>
+
+## Cache sizing guidelines
+
+| Parameter | Recommended value | Description |
+|---|---|---|
+| `write_cache_size` | 5–20% of total data volume | Local SSD cache for recent SST files |
+| `sst_meta_cache_size` | 1/32 of RAM (max 128 MB) | SST file metadata cache |
+| `vector_cache_size` | 1/16 of RAM (max 512 MB) | Column chunk cache |
+| `page_cache_size` | 1/8 of RAM | Row group page cache |
+| `selector_result_cache_size` | 1/16 of RAM (max 512 MB) | Time-series selector result cache |

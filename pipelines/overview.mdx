@@ -1,0 +1,103 @@
+---
+title: "Pipelines Overview"
+description: "Parse and transform unstructured log data before storage using GreptimeDB pipelines."
+---
+
+Pipelines let you define transformation rules that are applied to incoming log data before it is written to a table. A pipeline is a YAML document that describes a sequence of processors, each performing a specific operation on the log record fields.
+
+## When to use pipelines
+
+Use pipelines when:
+
+- Your log data is unstructured (e.g., syslog, access log, JSON blobs)
+- You want to extract specific fields into typed columns for fast querying
+- You want to normalize, rename, or filter fields before storage
+- You want to route log data to different tables based on content
+
+## Pipeline structure
+
+A pipeline is a YAML document with two top-level keys:
+
+```yaml
+processors:
+  - <processor_type>:
+      <options>
+
+transform:
+  - field: <column_name>
+    type: <data_type>
+    # optional index, default value, etc.
+```
+
+- **`processors`** — An ordered list of transformation steps applied to each record.
+- **`transform`** — Maps processor output fields to final table columns with explicit types.
+
+## Create a pipeline
+
+```bash
+curl -X POST "http://localhost:4000/v1/pipelines?name=my_pipeline" \
+  -H "Content-Type: application/x-yaml" \
+  --data-binary '
+processors:
+  - dissect:
+      field: message
+      pattern: "%{method} %{path} %{status_code}"
+
+transform:
+  - field: method
+    type: string
+  - field: path
+    type: string
+  - field: status_code
+    type: int32
+  - field: greptime_timestamp
+    type: timestamp, ns
+    index: time
+'
+```
+
+## Use a pipeline when ingesting
+
+Pass the pipeline name in the request header:
+
+```bash
+curl -X POST "http://localhost:4000/v1/logs?db=public&table=access_logs" \
+  -H "Content-Type: application/json" \
+  -H "x-greptime-pipeline-name: my_pipeline" \
+  -d '[{"message": "GET /api/health 200"}]'
+```
+
+Or with Loki push:
+
+```bash
+curl -X POST "http://localhost:4000/v1/loki/api/v1/push" \
+  -H "Content-Type: application/json" \
+  -H "x-greptime-log-table-name: access_logs" \
+  -H "x-greptime-pipeline-name: my_pipeline" \
+  -d '{"streams": [{"stream": {}, "values": [["1700000000000000000", "GET /api/health 200"]]}]}'
+```
+
+## Retrieve and delete a pipeline
+
+```bash
+# Get a pipeline
+curl "http://localhost:4000/v1/pipelines/my_pipeline"
+
+# Delete a pipeline
+curl -X DELETE "http://localhost:4000/v1/pipelines/my_pipeline"
+```
+
+## Transform field types
+
+In the `transform` section, each field can have:
+
+| Key | Description |
+|---|---|
+| `field` | Column name in the output table |
+| `type` | Data type: `string`, `int8`, `int16`, `int32`, `int64`, `uint8`, `uint16`, `uint32`, `uint64`, `float32`, `float64`, `boolean`, `timestamp, ns/us/ms/s` |
+| `index` | `time` to mark as the TIME INDEX, `tag` to mark as a primary key column |
+| `default` | Default value if the field is missing |
+
+## Next steps
+
+See [Pipeline Processors](/pipelines/processors) for the full reference of available processors.

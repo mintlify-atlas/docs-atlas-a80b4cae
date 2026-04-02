@@ -1,0 +1,85 @@
+---
+title: "Ingest via Prometheus"
+description: "Use GreptimeDB as a Prometheus remote write and remote read backend."
+---
+
+GreptimeDB implements the Prometheus remote write and remote read protocols, so you can use it as a drop-in long-term storage backend for Prometheus without changing your existing instrumentation.
+
+## Endpoints
+
+| Operation | Endpoint |
+|---|---|
+| Remote write | `POST /v1/prometheus/write` |
+| Remote read | `POST /v1/prometheus/read` |
+| PromQL instant query | `POST /v1/prometheus/api/v1/query` |
+| PromQL range query | `POST /v1/prometheus/api/v1/query_range` |
+| Series metadata | `GET /v1/prometheus/api/v1/series` |
+| Label names | `GET /v1/prometheus/api/v1/labels` |
+| Label values | `GET /v1/prometheus/api/v1/label/{name}/values` |
+| Format query | `GET /v1/prometheus/api/v1/format_query` |
+| Parse query | `GET /v1/prometheus/api/v1/parse_query` |
+| Build info | `GET /v1/prometheus/api/v1/buildinfo` |
+
+## Configure Prometheus remote write
+
+Add a `remote_write` block to your `prometheus.yml`:
+
+```yaml
+remote_write:
+  - url: http://localhost:4000/v1/prometheus/write
+    # Optional: basic auth
+    basic_auth:
+      username: myuser
+      password: mypassword
+    # Optional: target a specific database
+    headers:
+      x-greptime-db-name: my_metrics_db
+
+remote_read:
+  - url: http://localhost:4000/v1/prometheus/read
+    read_recent: true
+```
+
+## Request validation mode
+
+The HTTP option `prom_validation_mode` controls how UTF-8 validation is applied to incoming remote write requests:
+
+| Mode | Behavior |
+|---|---|
+| `strict` (default) | Reject requests containing invalid UTF-8 strings |
+| `lossy` | Replace invalid UTF-8 characters with `U+FFFD` |
+| `unchecked` | Skip UTF-8 validation entirely |
+
+Set this in the `[http]` section of your configuration file:
+
+```toml
+[http]
+prom_validation_mode = "strict"
+```
+
+## How metrics are stored
+
+By default, remote write data is stored using the **metric engine** (`with_metric_engine = true`), which is optimized for high-cardinality Prometheus-style workloads. Each metric family maps to a logical table.
+
+To disable the metric engine and store data in standard Mito tables:
+
+```toml
+[prom_store]
+with_metric_engine = false
+```
+
+## Querying with PromQL
+
+You can run PromQL queries directly against GreptimeDB without going through Prometheus. See the [PromQL query guide](/query/promql) for details.
+
+## Grafana integration
+
+Point a Grafana Prometheus data source at GreptimeDB:
+
+1. In Grafana, go to **Configuration → Data Sources → Add data source**.
+2. Choose **Prometheus**.
+3. Set the URL to `http://localhost:4000/v1/prometheus`.
+4. Add a custom header `x-greptime-db-name` if you use a non-default database.
+5. Click **Save & test**.
+
+<Tip>GreptimeDB also has a dedicated [Grafana data source plugin](https://github.com/GreptimeTeam/greptimedb-grafana-datasource) that exposes additional features like SQL query mode.</Tip>

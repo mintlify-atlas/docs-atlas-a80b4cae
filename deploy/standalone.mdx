@@ -1,0 +1,170 @@
+---
+title: "Standalone Deployment"
+description: "Run GreptimeDB as a single binary for development and small production deployments."
+---
+
+Standalone mode runs all GreptimeDB components — frontend, storage engine, and metadata — in a single process. It is the simplest way to get started and is suitable for development, testing, and small production workloads.
+
+## Quick start
+
+```bash
+# Docker
+docker run -p 127.0.0.1:4000-4003:4000-4003 \
+  -v "$(pwd)/greptimedb_data:/greptimedb_data" \
+  --name greptime --rm \
+  greptime/greptimedb:latest standalone start
+
+# Binary
+./greptime standalone start
+```
+
+## Build from source
+
+**Prerequisites:**
+
+- Rust toolchain (nightly) — install with [rustup](https://rustup.rs/)
+- Protobuf compiler >= 3.15
+- C/C++ build tools (`gcc`, `g++`, `autoconf`) and glibc headers
+
+```bash
+git clone https://github.com/GreptimeTeam/greptimedb.git
+cd greptimedb
+make
+cargo run -- standalone start
+```
+
+## Configuration file
+
+Pass a TOML configuration file with `--config-file`:
+
+```bash
+./greptime standalone start --config-file /etc/greptime/standalone.toml
+```
+
+## Key configuration options
+
+### HTTP server
+
+```toml
+[http]
+addr = "127.0.0.1:4000"          # Bind address
+timeout = "0s"                    # Request timeout (0 = disabled)
+body_limit = "64MB"               # Max request body size
+enable_cors = true                # Enable CORS
+prom_validation_mode = "strict"  # Prometheus remote write UTF-8 validation
+```
+
+### gRPC server
+
+```toml
+[grpc]
+bind_addr = "127.0.0.1:4001"
+runtime_size = 8                  # Worker thread count
+# max_connection_age = "10m"     # Max connection age
+
+[grpc.tls]
+mode = "disable"                  # disable | prefer | require
+cert_path = ""
+key_path = ""
+```
+
+### MySQL server
+
+```toml
+[mysql]
+enable = true
+addr = "127.0.0.1:4002"
+runtime_size = 2
+keep_alive = "0s"
+prepared_stmt_cache_size = 10000
+```
+
+### PostgreSQL server
+
+```toml
+[postgres]
+enable = true
+addr = "127.0.0.1:4003"
+runtime_size = 2
+keep_alive = "0s"
+```
+
+### WAL (write-ahead log)
+
+```toml
+[wal]
+provider = "raft_engine"          # raft_engine | kafka
+dir = "./greptimedb_data/wal"
+file_size = "128MB"
+purge_threshold = "1GB"
+sync_write = false
+```
+
+For Kafka-backed WAL:
+
+```toml
+[wal]
+provider = "kafka"
+broker_endpoints = ["127.0.0.1:9092"]
+num_topics = 64
+auto_create_topics = true
+topic_name_prefix = "greptimedb_wal_topic"
+replication_factor = 1
+```
+
+### Storage
+
+```toml
+[storage]
+data_home = "./greptimedb_data"
+type = "File"                     # File | S3 | Gcs | Azblob | Oss
+```
+
+See the [Storage configuration guide](/deploy/storage) for object storage options.
+
+### Query engine
+
+```toml
+[query]
+parallelism = 0                   # 0 = number of CPU cores
+memory_pool_size = "50%"          # Memory limit for query operators
+```
+
+### Authentication
+
+```toml
+# In the [user_provider] section or via --user-provider CLI flag
+# Static user list (colon-separated username:password pairs)
+[user_provider]
+provider = "static_user_provider:user=greptime,password=secret"
+```
+
+## Command-line flags
+
+```
+greptime standalone start [OPTIONS]
+
+Options:
+  --config-file <PATH>      Path to the configuration file
+  --data-home <PATH>        Data directory (overrides config)
+  --http-addr <ADDR>        HTTP bind address (e.g. 0.0.0.0:4000)
+  --rpc-bind-addr <ADDR>    gRPC bind address (e.g. 0.0.0.0:4001)
+  --mysql-addr <ADDR>       MySQL bind address (e.g. 0.0.0.0:4002)
+  --postgres-addr <ADDR>    PostgreSQL bind address (e.g. 0.0.0.0:4003)
+  --log-dir <PATH>          Log directory
+  --log-level <LEVEL>       Log level: info | debug | warn | error
+  --user-provider <SPEC>    User provider configuration
+```
+
+## Logging
+
+```toml
+[logging]
+dir = "./greptimedb_data/logs"
+level = "info"                    # info | debug | warn | error
+append_stdout = true
+log_format = "text"               # text | json
+max_log_files = 720
+enable_otlp_tracing = false
+otlp_endpoint = "http://localhost:4318/v1/traces"
+```

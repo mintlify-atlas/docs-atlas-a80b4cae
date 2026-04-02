@@ -1,97 +1,44 @@
 ---
-title: "Introduction"
-description: "Welcome to the new home for your documentation"
+title: "GreptimeDB"
+description: "One database for metrics, logs, and traces — replacing Prometheus, Loki, and Elasticsearch."
 ---
 
-## Setting up
+GreptimeDB is an open-source observability database built for **Observability 2.0** — treating metrics, logs, and traces as one unified data model instead of three separate pillars.
 
-Get your documentation site up and running in minutes.
+Use it as your single OpenTelemetry backend. Query with SQL and PromQL, scale without pain, and cut storage costs up to 50x with native object storage support.
 
-<Card
-  title="Start here"
-  icon="rocket"
-  href="/quickstart"
-  horizontal
->
-  Follow our three step quickstart guide.
-</Card>
-
-## Make it yours
-
-Design a docs site that looks great and empowers your users.
-
-<Columns cols={2}>
-  <Card
-    title="Edit locally"
-    icon="pen-to-square"
-    href="/development"
-  >
-    Edit your docs locally and preview them in real time.
+<CardGroup cols={2}>
+  <Card title="Quickstart" icon="rocket" href="/quickstart">
+    Get GreptimeDB running in under five minutes with Docker.
   </Card>
-  <Card
-    title="Customize your site"
-    icon="palette"
-    href="/essentials/settings"
-  >
-    Customize the design and colors of your site to match your brand.
+  <Card title="Core Concepts" icon="book" href="/concepts">
+    Understand the wide-event data model and architecture.
   </Card>
-    <Card
-    title="Set up navigation"
-    icon="map"
-    href="/essentials/navigation"
-  >
-    Organize your docs to help users find what they need and succeed with your product.
+  <Card title="Ingest Data" icon="arrow-up-to-line" href="/ingest/sql">
+    Write metrics, logs, and traces via SQL, OTLP, Prometheus, and more.
   </Card>
-  <Card
-    title="API documentation"
-    icon="terminal"
-    href="/api-reference/introduction"
-  >
-    Auto-generate API documentation from OpenAPI specifications.
+  <Card title="Query Data" icon="magnifying-glass" href="/query/sql">
+    Query with SQL or PromQL over the HTTP API or wire protocols.
   </Card>
-</Columns>
+</CardGroup>
 
-## Create beautiful pages
+## Why GreptimeDB
 
-Everything you need to create world-class documentation.
+| Feature | Description |
+|---|---|
+| **Drop-in replacement** | PromQL, Prometheus remote write, Jaeger, and OpenTelemetry native. Migrate one signal at a time or switch all at once. |
+| **50x lower cost** | Object storage (S3, GCS, Azure Blob) as primary storage. Compute-storage separation scales without pain. |
+| **SQL + PromQL** | Monitor with PromQL, analyze with SQL. One database replaces Prometheus + your data warehouse. |
+| **Sub-second at scale** | Columnar engine with fulltext, inverted, and skipping indexes. Written in Rust. |
 
-<Columns cols={2}>
-  <Card
-    title="Write with MDX"
-    icon="pen-fancy"
-    href="/essentials/markdown"
-  >
-    Use MDX to style your docs pages.
-  </Card>
-  <Card
-    title="Code samples"
-    icon="code"
-    href="/essentials/code"
-  >
-    Add sample code to demonstrate how to use your product.
-  </Card>
-  <Card
-    title="Images"
-    icon="image"
-    href="/essentials/images"
-  >
-    Display images and other media.
-  </Card>
-  <Card
-    title="Reusable snippets"
-    icon="recycle"
-    href="/essentials/reusable-snippets"
-  >
-    Write once and reuse across your docs.
-  </Card>
-</Columns>
+## Supported protocols
 
-## Need inspiration?
+GreptimeDB accepts data from multiple ingestion protocols over HTTP and gRPC:
 
-<Card
-  title="See complete examples"
-  icon="stars"
-  href="https://mintlify.com/customers"
->
-  Browse our showcase of exceptional documentation sites.
-</Card>
+- **SQL** — standard `INSERT`, `COPY`, and DDL over `/v1/sql`
+- **OpenTelemetry** — metrics, logs, and traces via OTLP HTTP or gRPC
+- **Prometheus** — remote write and remote read on `/v1/prometheus/api/v1`
+- **InfluxDB line protocol** — `/v1/influxdb/write`
+- **Loki** — log push on `/v1/loki/api/v1/push`
+- **OpenTSDB** — `/v1/opentsdb/api/put`
+- **MySQL / PostgreSQL wire protocol** — connect on ports 4002 / 4003

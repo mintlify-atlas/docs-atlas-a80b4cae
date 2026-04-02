@@ -1,0 +1,90 @@
+---
+title: "Ingest via InfluxDB Line Protocol"
+description: "Write time-series data to GreptimeDB using the InfluxDB line protocol."
+---
+
+GreptimeDB supports the InfluxDB line protocol for ingestion. This is useful for migrating from InfluxDB or for tools that already produce line protocol output (Telegraf, Vector, etc.).
+
+## Endpoints
+
+| Operation | Endpoint | Protocol version |
+|---|---|---|
+| Write | `POST /v1/influxdb/write` | InfluxDB v1 |
+| Write | `POST /v1/influxdb/api/v2/write` | InfluxDB v2 |
+| Health check | `GET /v1/influxdb/health` | — |
+| Ping | `GET /v1/influxdb/ping` | — |
+
+## Line protocol format
+
+Each line represents one data point:
+
+```
+<measurement>[,<tag_key>=<tag_value>...] <field_key>=<field_value>[,<field_key>=<field_value>...] [<timestamp>]
+```
+
+Example:
+
+```
+cpu,host=web-01,region=us-east cpu_usage=42.1,mem_usage=73.5 1700000000000000000
+```
+
+- **measurement** — maps to the table name
+- **tag keys/values** — become `STRING` primary key columns
+- **field keys/values** — become typed field columns
+- **timestamp** — nanoseconds since Unix epoch (optional; defaults to current time)
+
+## Write data
+
+```bash
+curl -X POST "http://localhost:4000/v1/influxdb/write?db=public&precision=ns" \
+  -H "Content-Type: text/plain" \
+  --data-binary "cpu,host=web-01 cpu_usage=42.1 1700000000000000000
+cpu,host=web-02 cpu_usage=38.4 1700000000000000000"
+```
+
+### Query parameters
+
+| Parameter | Description |
+|---|---|
+| `db` | Database name (default: `public`) |
+| `precision` | Timestamp precision: `ns` (default), `us`, `ms`, `s` |
+
+## InfluxDB v2 write
+
+```bash
+curl -X POST "http://localhost:4000/v1/influxdb/api/v2/write?bucket=public&precision=ns" \
+  -H "Authorization: Token <your-token>" \
+  -H "Content-Type: text/plain; charset=utf-8" \
+  --data-binary "cpu,host=web-01 cpu_usage=42.1 1700000000000000000"
+```
+
+The `bucket` parameter maps to the GreptimeDB database (schema).
+
+## Telegraf configuration
+
+Configure Telegraf to write to GreptimeDB:
+
+```toml
+[[outputs.influxdb_v2]]
+  urls = ["http://localhost:4000"]
+  token = ""
+  organization = ""
+  bucket = "public"
+  ## Path for the v2 write endpoint
+  ## GreptimeDB uses the same path as InfluxDB v2
+```
+
+Or using the v1 output plugin:
+
+```toml
+[[outputs.influxdb]]
+  urls = ["http://localhost:4000"]
+  database = "public"
+  skip_database_creation = true
+```
+
+## Table auto-creation
+
+When you write a measurement that does not exist, GreptimeDB automatically creates the table with inferred column types. Tag fields become `STRING` primary key columns; numeric fields become `DOUBLE` or `INT64`; the timestamp becomes the `TIME INDEX`.
+
+<Note>Auto-created tables use sensible defaults. If you need custom index types or storage options, create the table explicitly with `CREATE TABLE` before writing data.</Note>

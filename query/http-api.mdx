@@ -1,0 +1,145 @@
+---
+title: "HTTP API Reference"
+description: "Complete reference for the GreptimeDB HTTP REST API."
+---
+
+All GreptimeDB HTTP endpoints are served on port `4000` under the `/v1/` prefix.
+
+## Authentication
+
+GreptimeDB supports HTTP Basic Auth and a custom header:
+
+```bash
+# Basic auth
+curl -u "username:password" http://localhost:4000/v1/sql ...
+
+# Custom header (base64-encoded "username:password")
+curl -H "x-greptime-auth: Basic dXNlcjpwYXNz" http://localhost:4000/v1/sql ...
+```
+
+Public endpoints that do not require authentication:
+
+- `GET /v1/health`
+- `GET /v1/influxdb/health`
+- `GET /v1/influxdb/ping`
+
+## SQL
+
+### Execute SQL
+
+```
+POST /v1/sql
+```
+
+**Parameters** (query string or `application/x-www-form-urlencoded` body):
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `sql` | string | — | SQL statement to execute |
+| `db` | string | `public` | Database (schema) to target. Format: `catalog.schema` or `schema`. |
+| `format` | string | `greptimedb_v1` | Response format. See [response formats](/query/sql#response-formats). |
+| `limit` | integer | — | Maximum number of rows |
+| `epoch` | string | — | Timestamp precision for InfluxDB format: `ns`, `u`, `µ`, `ms`, `s` |
+| `compression` | string | — | Compression for Arrow format: `zstd`, `lz4` |
+
+## PromQL
+
+| Endpoint | Method | Description |
+|---|---|---|
+| `/v1/prometheus/api/v1/query` | GET / POST | Instant query |
+| `/v1/prometheus/api/v1/query_range` | GET / POST | Range query |
+| `/v1/prometheus/api/v1/series` | GET / POST | Series lookup |
+| `/v1/prometheus/api/v1/labels` | GET / POST | Label names |
+| `/v1/prometheus/api/v1/label/{name}/values` | GET | Label values |
+| `/v1/prometheus/api/v1/format_query` | GET | Format PromQL |
+| `/v1/prometheus/api/v1/parse_query` | GET | Parse PromQL AST |
+| `/v1/prometheus/api/v1/buildinfo` | GET | Database build info |
+
+## Ingest endpoints
+
+| Endpoint | Method | Protocol |
+|---|---|---|
+| `/v1/otlp/v1/metrics` | POST | OTLP metrics |
+| `/v1/otlp/v1/logs` | POST | OTLP logs |
+| `/v1/otlp/v1/traces` | POST | OTLP traces |
+| `/v1/prometheus/write` | POST | Prometheus remote write |
+| `/v1/prometheus/read` | POST | Prometheus remote read |
+| `/v1/influxdb/write` | POST | InfluxDB line protocol v1 |
+| `/v1/influxdb/api/v2/write` | POST | InfluxDB line protocol v2 |
+| `/v1/influxdb/ping` | GET | InfluxDB ping |
+| `/v1/influxdb/health` | GET | InfluxDB health |
+| `/v1/opentsdb/api/put` | POST | OpenTSDB HTTP API |
+| `/v1/loki/api/v1/push` | POST | Loki push |
+| `/v1/elasticsearch/_bulk` | POST | Elasticsearch bulk |
+
+## Log pipeline endpoints
+
+| Endpoint | Method | Description |
+|---|---|---|
+| `/v1/logs` | POST | Ingest log entries through a pipeline |
+| `/v1/pipelines` | POST | Create or update a pipeline |
+| `/v1/pipelines/{pipeline_name}` | GET | Retrieve a pipeline definition |
+| `/v1/pipelines/{pipeline_name}` | DELETE | Delete a pipeline |
+
+## Jaeger trace query
+
+| Endpoint | Method | Description |
+|---|---|---|
+| `/v1/jaeger/api/traces/{traceID}` | GET | Get a single trace |
+| `/v1/jaeger/api/traces` | GET | Search traces |
+| `/v1/jaeger/api/services` | GET | List services |
+| `/v1/jaeger/api/services/{service}/operations` | GET | List operations for a service |
+| `/v1/jaeger/api/dependencies` | GET | Dependency graph |
+
+## Health and status
+
+```
+GET /v1/health
+```
+
+Returns `200 OK` when the server is ready to accept requests.
+
+```
+GET /v1/config
+```
+
+Returns the current server configuration as TOML.
+
+```
+GET /metrics
+```
+
+Returns Prometheus-format metrics about GreptimeDB itself.
+
+## Request hints
+
+Some endpoints accept optional hint headers to tune query behavior:
+
+| Header | Description |
+|---|---|
+| `x-greptime-db-name` | Override the target database |
+| `x-greptime-timeout` | Request-level timeout (e.g., `30s`) |
+| `x-greptime-read-preference` | Read preference: `leader` or `follower` |
+
+## Error response
+
+All endpoints return a consistent error format:
+
+```json
+{
+  "error": "Table 'not_found' does not exist",
+  "code": 4001,
+  "execution_time_ms": 2
+}
+```
+
+HTTP status codes map to error categories:
+
+| HTTP Status | Meaning |
+|---|---|
+| `400` | Bad request / invalid SQL or query |
+| `401` | Unauthorized |
+| `403` | Forbidden |
+| `404` | Resource not found |
+| `429` | Rate limited or resource exhausted |
+| `500` | Internal server error |
